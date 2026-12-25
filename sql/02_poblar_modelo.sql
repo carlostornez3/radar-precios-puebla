@@ -123,7 +123,17 @@ LEFT JOIN dim_establecimiento AS e
     AND e.nombre_comercial IS NOT DISTINCT FROM s.nombre_comercial
     AND e.direccion        IS NOT DISTINCT FROM s.direccion;
 
-
+UPDATE dim_producto SET es_nucleo=TRUE
+WHERE producto_id in (
+SELECT f.producto_id FROM fact_precio as f
+JOIN dim_establecimiento as e
+ON f.establecimiento_id=e.establecimiento_id
+JOIN dim_cadena as c
+ON c.cadena_id = e.cadena_id
+WHERE c.en_comparacion=TRUE
+GROUP BY f.producto_id
+HAVING COUNT(DISTINCT e.establecimiento_id) >=3 AND COUNT(DISTINCT DATE_TRUNC('month',f.fecha))=6
+);
 -- Confirmar todos los cambios.
 COMMIT;
 
@@ -143,4 +153,5 @@ SELECT
     (SELECT COUNT(*) FROM dim_producto)        AS productos,
     (SELECT COUNT(*) FROM dim_establecimiento) AS tiendas,
     (SELECT COUNT(*) FROM fact_precio)         AS precios,
-    (SELECT COUNT(*) FROM stg_precios)         AS precios_staging;
+    (SELECT COUNT(*) FROM stg_precios)         AS precios_staging,
+	(SELECT COUNT(*) FROM dim_producto WHERE es_nucleo=TRUE) AS productos_nucleo;

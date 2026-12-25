@@ -42,7 +42,8 @@ producto_key TEXT NOT NULL UNIQUE,
 producto TEXT,
 presentacion TEXT,
 marca TEXT,
-categoria_id INTEGER REFERENCES dim_categoria(categoria_id)
+categoria_id INTEGER REFERENCES dim_categoria(categoria_id),
+es_nucleo BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE dim_establecimiento(
