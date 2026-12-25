@@ -1,2 +1,234 @@
 # Radar de precios para minisúper en Puebla
-Caso simulado con datos públicos de PROFECO (Quién es Quién en los Precios).
+
+> **Caso simulado con datos públicos.** No existe un cliente real: el proyecto plantea la pregunta que se haría el dueño de un minisúper en Puebla y la responde con datos abiertos de PROFECO.
+
+**Estado:** en desarrollo (modelo de datos completo; consultas de análisis y tablero en Power BI en curso).
+
+---
+
+## Pregunta de negocio
+
+**¿Cuál es el rango de precio competitivo en Puebla para los productos de mayor venta, y qué tienda marca el precio más bajo?**
+
+### Quién usaría el resultado y para qué
+
+El dueño o encargado de compras de un minisúper o tienda de abarrotes en Puebla, para:
+
+- **Fijar precios:** saber si su lista está por encima o por debajo del rango del mercado en cada producto.
+- **Elegir productos "gancho":** identificar artículos en los que vale la pena ser el más barato para atraer clientes.
+- **Reabastecerse de urgencia:** saber qué tienda vende más barato cuando necesita comprar al menudeo.
+- **Seguir la canasta básica:** comparar el costo de la canasta PACIC (24 productos) entre tiendas y contra el tope oficial de 910 pesos.
+
+---
+
+## Datos
+
+| Campo | Valor |
+|---|---|
+| Fuente | PROFECO, programa *Quién es Quién en los Precios* (QQP) |
+| Portal | [datos.gob.mx · Programa Quién es quién en los precios (2025)](https://www.datos.gob.mx/dataset/programa_quien_es_quien_precios_2025) |
+| Licencia | Creative Commons Atribución 4.0 (CC BY 4.0) |
+| Periodo | 2 de junio al 28 de noviembre de 2025 (6 meses, 12 archivos CSV quincenales) |
+| Alcance geográfico | Estado de Puebla |
+| Catálogos | `Basicos` (productos de consumo por marca y presentación) y `Pacic` (canasta del Paquete Contra la Inflación y la Carestía) |
+
+### Volumen tras la preparación
+
+| Elemento | Cantidad |
+|---|---|
+| Registros de precio | 89,094 |
+| Productos (producto + presentación + marca) | 1,279 |
+| Categorías | 38 |
+| Cadenas | 10 (8 incluidas en las comparaciones) |
+| Tiendas físicas | 26 |
+
+*Fuente de los datos: PROFECO, Quién es Quién en los Precios. Este proyecto no representa una postura oficial de PROFECO.*
+
+---
+
+## Arquitectura
+
+```
+CSV de PROFECO (12 archivos)
+        │
+        ▼
+src/preparar_qqp.py      Python: filtra Puebla, limpia, elimina duplicados, valida
+        │
+        ▼
+data/interim/qqp_puebla_mvp_6m.parquet
+        │
+        ▼
+src/cargar_staging.py    Python: carga transaccional a PostgreSQL
+        │
+        ▼
+stg_precios              Tabla de carga (copia plana)
+        │
+        ▼
+sql/02_poblar_modelo.sql SQL: normaliza al esquema estrella
+        │
+        ▼
+Esquema estrella en PostgreSQL ──► Power BI (en desarrollo)
+```
+
+La transformación pesada ocurre **dentro de la base de datos** (enfoque ELT): Python solo prepara y carga; SQL normaliza.
+
+### Modelo de datos (esquema estrella)
+
+```mermaid
+erDiagram
+    dim_categoria ||--o{ dim_producto : clasifica
+    dim_producto ||--o{ fact_precio : "se registra en"
+    dim_cadena ||--o{ dim_establecimiento : agrupa
+    dim_establecimiento ||--o{ fact_precio : "registra"
+
+    fact_precio {
+        bigint precio_id PK
+        date fecha
+        int producto_id FK
+        int establecimiento_id FK
+        text catalogo
+        numeric precio
+        text archivo_origen
+    }
+    dim_producto {
+        int producto_id PK
+        text producto_key UK
+        text producto
+        text presentacion
+        text marca
+        int categoria_id FK
+    }
+    dim_categoria {
+        int categoria_id PK
+        text nombre UK
+    }
+    dim_establecimiento {
+        int establecimiento_id PK
+        int cadena_id FK
+        text nombre_comercial
+        text giro
+        text direccion
+        text municipio
+        float latitud
+        float longitud
+    }
+    dim_cadena {
+        int cadena_id PK
+        text nombre UK
+        boolean en_comparacion
+    }
+```
+
+- **`fact_precio`**: una fila por cada precio registrado (la medición).
+- **Dimensiones**: describen una sola vez cada producto, categoría, tienda y cadena.
+- **`en_comparacion`**: bandera que guarda como dato la regla de qué cadenas entran a las comparaciones, en lugar de repetirla en cada consulta.
+- **Integridad**: llaves foráneas, restricciones `UNIQUE` y `CHECK` (precio mayor a 0, catálogo válido) protegen los datos dentro de la base.
+
+---
+
+## Estructura del repositorio
+
+```
+radar-precios-puebla/
+├── data/                       (ignorada por git; ver "Cómo reproducir")
+│   ├── raw/                    CSV originales de PROFECO
+│   └── interim/                Parquet limpio de Puebla
+├── notebooks/
+│   ├── 01_exploracion.ipynb    Exploración de un mes y decisiones iniciales
+│   └── 02_cobertura.ipynb      Cobertura de 6 meses y decisiones de alcance
+├── src/
+│   ├── preparar_qqp.py         Preparación y validación de los CSV
+│   └── cargar_staging.py       Carga del Parquet a PostgreSQL
+├── sql/
+│   ├── 01_schema.sql           Creación del esquema estrella
+│   ├── 02_poblar_modelo.sql    Normalización de staging al modelo
+│   └── diagnosticos_calidad.sql  Revisiones de calidad de datos
+├── powerbi/                    Tablero (en desarrollo)
+├── .env.example                Plantilla de variables de conexión
+└── README.md
+```
+
+---
+
+## Decisiones de alcance
+
+1. **Catálogos:** solo `Basicos` y `Pacic`. Se excluyen medicamentos, electrodomésticos, juguetes, productos de temporada, frutas y legumbres, y pescados y mariscos frescos, por estar fuera del giro de un minisúper.
+2. **Productos analizados ("núcleo"):** las comparaciones y tendencias usan solo productos con precio en **3 o más tiendas comparables y en los 6 meses** (843 productos en la exploración con Python; pendiente de recalcular en SQL).
+3. **Tiendas comparadas (8):** Wal-mart, Mega Soriana, Chedraui, Bodega Aurrera, City Market, Farmacia Guadalajara, Oxxo y Neto. Se excluyen *Tortillerías Tradicionales* (16 negocios, 1 producto) y *Panaderías Tradicionales* (2 negocios, 2 productos), por no ser cadenas comparables.
+4. **Canasta PACIC:** solo 5 tiendas tienen los 24 productos. **Regla:** una tienda entra al costo de la canasta de un mes solo si ese mes tiene los 24 productos. No se imputan precios faltantes. Por esta regla, Bodega Aurrera queda fuera en junio de 2025 (23 de 24 productos).
+5. **Transparencia muestral:** toda comparación entre tiendas muestra cuántos productos se compararon.
+
+---
+
+## Calidad de datos
+
+Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagnosticos_calidad.sql`:
+
+| Revisión | Resultado |
+|---|---|
+| Duplicados entre catálogos `Basicos` y `Pacic` | Detectados y eliminados; se conserva la versión `Pacic` |
+| Fechas inválidas | 0 |
+| Precios menores o iguales a 0 | 0 |
+| Productos con más de una categoría | 0 |
+| Productos con más de una versión (incluyendo nulos) | 0 (1,279 llaves = 1,279 versiones) |
+| Tiendas con más de una versión (incluyendo nulos) | 0 (26 = 26) |
+| Filas perdidas o duplicadas al poblar el modelo | 0 (89,094 en staging = 89,094 en `fact_precio`) |
+
+---
+
+## Limitaciones
+
+- **Una sola tienda por cadena.** PROFECO monitorea una sucursal por cadena en Puebla. Las comparaciones son **entre esas 8 tiendas**, no entre cadenas completas: otra sucursal de la misma cadena podría tener precios distintos.
+- **El "mercado" son las tiendas que monitorea PROFECO**, no las tiendas de abarrotes independientes.
+- **Solo precios al público, sin costos:** el análisis no mide márgenes de ganancia.
+- **Registros desiguales por mes:** junio y la segunda quincena de octubre tienen menos registros que el resto.
+
+---
+
+## Cómo reproducir
+
+### Requisitos
+
+- Python 3.11 o superior
+- PostgreSQL 15 o superior (se usa `UNIQUE NULLS NOT DISTINCT`)
+- Paquetes de Python: `pandas`, `pyarrow`, `sqlalchemy`, `psycopg[binary]`, `python-dotenv`, `jupyter`
+
+### Pasos
+
+1. **Descargar los datos.** Bajar de [datos.gob.mx](https://www.datos.gob.mx/dataset/programa_quien_es_quien_precios_2025) los CSV de junio a noviembre de 2025 (dos partes por mes) y guardarlos en `data/raw/` con el formato `MM-AAAA_NN.csv` (por ejemplo, `06-2025_01.csv`).
+2. **Preparar los datos:**
+   ```bash
+   python src/preparar_qqp.py
+   ```
+3. **Crear la base de datos** `radar_precios` en PostgreSQL y ejecutar `sql/01_schema.sql`.
+4. **Configurar la conexión:** copiar `.env.example` como `.env` y llenar la contraseña de PostgreSQL.
+5. **Cargar los datos a staging:**
+   ```bash
+   python src/cargar_staging.py
+   ```
+6. **Poblar el modelo:** ejecutar `sql/02_poblar_modelo.sql`. La consulta de verificación al final debe mostrar 89,094 precios.
+
+---
+
+## Avance
+
+- [x] Exploración y decisiones de alcance (Python)
+- [x] Proceso reproducible de preparación con validaciones (Python)
+- [x] Esquema estrella en PostgreSQL y carga transaccional
+- [x] Diagnósticos de calidad de datos (SQL)
+- [ ] Consultas de análisis: medianas, rankings, variación mensual y canasta PACIC (SQL)
+- [ ] Índice de precios por tienda con regresión de efectos fijos (Python)
+- [ ] Tablero de decisiones (Power BI)
+- [ ] Hallazgos
+
+---
+
+## Hallazgos
+
+*Pendiente: esta sección se completará con los resultados del análisis y del tablero.*
+
+---
+
+## Autor
+
+Carlos · [LinkedIn](https://www.linkedin.com/in/TU-PERFIL) · [GitHub](https://github.com/carlostornez3)
