@@ -67,3 +67,72 @@ SELECT *
 FROM vw_mediana_producto_tienda
 ORDER BY producto_key, precio_mediano
 LIMIT 20;
+
+
+
+-- ------------------------------------------------------------
+-- Consulta 2. Ranking de tiendas: ¿cuál es la más barata en más productos?
+-- Pregunta: ¿qué tienda conviene más como referencia de precio bajo?
+--
+-- Parte de la vista de la consulta 1 (precio mediano por producto
+-- y tienda) y, dentro de cada producto, ordena las tiendas del
+-- precio más bajo al más alto.
+--
+-- Decisiones:
+--   RANK() y no ROW_NUMBER(): si dos tiendas empatan como las más
+--     baratas, las dos reciben la posición 1 (las dos "ganan").
+--   Porcentaje y no solo conteo: cada tienda se compara en un número
+--     distinto de productos; el porcentaje evita que gane la que
+--     simplemente aparece en más productos.
+-- ------------------------------------------------------------
+WITH ranking AS (
+    -- Posición de cada tienda dentro de cada producto (1 = más barata).
+    -- Función de ventana: no colapsa filas; agrega una columna nueva.
+    -- Va en una CTE porque las funciones de ventana se calculan
+    -- después del WHERE y del GROUP BY, así que no se puede agrupar
+    -- sobre "posicion" en la misma consulta donde se crea.
+    SELECT
+        *,
+        RANK() OVER (
+            PARTITION BY producto_id      -- cada producto es su propio grupo
+            ORDER BY precio_mediano       -- de más barata a más cara
+        ) AS posicion
+    FROM vw_mediana_producto_tienda
+),
+
+resumen AS (
+    -- Conteos por tienda.
+    SELECT
+        cadena,
+        direccion,
+        COUNT(*)                               AS productos_comparados,
+        COUNT(*) FILTER (WHERE posicion = 1)   AS veces_mas_barata
+    FROM ranking
+    GROUP BY cadena, direccion
+)
+
+-- Consulta final: aquí los alias de "resumen" ya existen como columnas,
+-- así que se pueden usar para calcular el porcentaje.
+SELECT
+    cadena,
+    direccion,
+    productos_comparados,
+    veces_mas_barata,
+    ROUND(veces_mas_barata * 100.0 / productos_comparados, 1) AS pct_mas_barata
+FROM resumen
+ORDER BY pct_mas_barata DESC;
+
+
+-- Verificación de la consulta 2
+-- Esperado: total_comparados = 4,140 (filas de la vista)
+--           total_ganadores >= 843 (cada producto tiene al menos
+--           una tienda en la posición 1; los empates suman extras)
+WITH ranking AS (
+    SELECT
+        RANK() OVER (PARTITION BY producto_id ORDER BY precio_mediano) AS posicion
+    FROM vw_mediana_producto_tienda
+)
+SELECT
+    COUNT(*)                             AS total_comparados,
+    COUNT(*) FILTER (WHERE posicion = 1) AS total_ganadores
+FROM ranking;
