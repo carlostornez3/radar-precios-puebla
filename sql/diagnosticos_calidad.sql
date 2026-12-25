@@ -82,3 +82,27 @@ SELECT
      FROM (SELECT DISTINCT cadena_comercial, nombre_comercial, direccion,
                            giro, municipio, latitud, longitud
            FROM stg_precios) AS t2) AS versiones_distintas;
+
+
+-- ------------------------------------------------------------
+-- A5. Tiendas monitoreadas por cadena
+-- Cuenta cuántas tiendas físicas tiene cada cadena en el modelo.
+-- Define qué tan generalizable es cada comparación: con una sola
+-- tienda, el "precio de la cadena" es en realidad el precio de
+-- esa sucursal.
+-- Corre sobre el modelo (requiere 02_poblar_modelo.sql).
+--
+-- Resultado 2026-12-24:
+--   Las 8 cadenas comparables tienen 1 tienda cada una.
+--   Tortillerias Tradicionales: 16 negocios; Panaderias Tradicionales: 2.
+-- Implicación: las comparaciones son entre 8 sucursales, no entre
+-- cadenas completas (va en Limitaciones del README).
+-- ------------------------------------------------------------
+SELECT
+    c.nombre  AS nombre,
+    COUNT(*)  AS num_tiendas      -- filas por grupo = tiendas por cadena
+FROM dim_establecimiento AS e
+JOIN dim_cadena AS c
+    ON c.cadena_id = e.cadena_id  -- traduce cadena_id a su nombre
+GROUP BY c.nombre                 -- un grupo por cadena
+ORDER BY num_tiendas DESC;        -- las de más tiendas primero
