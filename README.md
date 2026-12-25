@@ -231,4 +231,4 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 
 ## Autor
 
-Carlos · [LinkedIn](https://www.linkedin.com/in/TU-PERFIL) · [GitHub](https://github.com/carlostornez3)
+Jose Carlos Tornez Membrila · [LinkedIn](https://www.linkedin.com/in/carlos-tornez-859a17144/) · [GitHub](https://github.com/carlostornez3)
