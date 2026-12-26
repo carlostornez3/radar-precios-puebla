@@ -91,6 +91,7 @@ WITH ranking AS (
     -- Va en una CTE porque las funciones de ventana se calculan
     -- después del WHERE y del GROUP BY, así que no se puede agrupar
     -- sobre "posicion" en la misma consulta donde se crea.
+	-- Se excluyen productos sin marca
     SELECT
         *,
         RANK() OVER (
@@ -98,6 +99,7 @@ WITH ranking AS (
             ORDER BY precio_mediano       -- de más barata a más cara
         ) AS posicion
     FROM vw_mediana_producto_tienda
+			WHERE producto_key NOT LIKE '%| S/m'
 ),
 
 resumen AS (
@@ -276,3 +278,58 @@ GROUP BY
 HAVING COUNT(*) >= 2
 ORDER BY variacion_mediana_pct DESC
 LIMIT 15;
+
+
+
+
+-- ------------------------------------------------------------
+-- Consulta 4a. Productos donde una tienda cobra más de 15 %
+-- sobre el precio de mercado
+-- Pregunta: ¿en qué productos una tienda es mucho más cara que
+-- el resto? (complementa la consulta 2: aquella mide frecuencia,
+-- esta mide magnitud)
+--
+-- Definiciones:
+--   precio de la tienda  -> mediana de 6 meses de ese producto en
+--                           esa tienda (vista de la consulta 1)
+--   precio de mercado    -> mediana de las medianas de las tiendas
+--                           que venden el producto. Se usa la mediana
+--                           de las medianas, y no la de todos los
+--                           precios, para que cada tienda pese igual:
+--                           si no, la tienda con más registros
+--                           dominaría el "mercado".
+--   brecha %             -> (precio tienda - precio mercado)
+--                           / precio mercado * 100
+--
+-- Nota de lectura: con un número impar de tiendas, la mediana es
+-- el valor central, así que una tienda siempre tiene brecha 0 %
+-- (ella "es" el mercado).
+-- ------------------------------------------------------------
+WITH mercado AS (
+    -- Precio de mercado por producto.
+    -- La vista tiene una fila por producto y tienda, así que al
+    -- agrupar por producto, COUNT(*) = número de tiendas que lo venden.
+    SELECT
+        producto_id,
+        CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY precio_mediano) AS NUMERIC(10,2))
+                  AS precio_mercado,
+        COUNT(*)  AS tiendas
+    FROM vw_mediana_producto_tienda
+    GROUP BY producto_id
+)
+
+SELECT
+    v.cadena,
+    v.direccion,                    -- una sola sucursal por cadena: se muestra cuál
+    v.producto_key,
+    v.precio_mediano                AS precio_tienda,
+    m.precio_mercado,
+    ROUND((v.precio_mediano - m.precio_mercado)
+          / m.precio_mercado * 100, 1)   AS brecha_pct,
+    m.tiendas
+FROM vw_mediana_producto_tienda AS v
+JOIN mercado AS m                   -- cada fila producto-tienda recibe el
+    ON m.producto_id = v.producto_id --   precio de mercado de su producto
+WHERE ((v.precio_mediano - m.precio_mercado) / m.precio_mercado * 100 > 15) AND v.producto_key NOT LIKE '%| S/m'
+ORDER BY brecha_pct DESC;
+

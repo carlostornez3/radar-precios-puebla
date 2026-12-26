@@ -159,6 +159,7 @@ radar-precios-puebla/
 3. **Tiendas comparadas (8):** Wal-mart, Mega Soriana, Chedraui, Bodega Aurrera, City Market, Farmacia Guadalajara, Oxxo y Neto. Se excluyen *Tortillerías Tradicionales* (16 negocios, 1 producto) y *Panaderías Tradicionales* (2 negocios, 2 productos), por no ser cadenas comparables.
 4. **Canasta PACIC:** solo 5 tiendas tienen los 24 productos. **Regla:** una tienda entra al costo de la canasta de un mes solo si ese mes tiene los 24 productos. No se imputan precios faltantes. Por esta regla, Bodega Aurrera queda fuera en junio de 2025 (23 de 24 productos).
 5. **Transparencia muestral:** toda comparación entre tiendas muestra cuántos productos se compararon.
+6. **Productos sin marca (`S/m`) fuera de las comparaciones entre tiendas:** pan dulce, jitomate, carnes a granel y similares no son idénticos de una tienda a otra (cambian calidad y corte), así que se excluyen del ranking de tiendas y de la brecha contra el mercado. Sí se incluyen en la variación mensual, donde cada tienda se compara consigo misma, y en la canasta PACIC, que PROFECO define con productos genéricos.
 
 ---
 
@@ -220,7 +221,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Esquema estrella en PostgreSQL y carga transaccional
 - [x] Diagnósticos de calidad de datos (SQL)
 - [x] Consulta 1: precio mediano por producto y tienda (vista)
-- [x] Consulta 2: ranking de tiendas más baratas (`RANK()`)
+- [x] Consulta 2: ranking de tiendas más baratas (`RANK()`), sin productos sin marca
 - [x] Consulta 3: variación mensual "like-for-like" por tienda y por producto (`LAG()`, vista)
 - [ ] Consulta 4: productos con precio muy por encima del mercado (CTE)
 - [ ] Consulta 5: costo de la canasta PACIC por tienda y mes
@@ -236,22 +237,23 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 
 ### ¿Qué tienda es la más barata con más frecuencia?
 
-Para cada producto del núcleo se comparó su precio mediano (junio a noviembre de 2025) entre las tiendas que lo venden.
+Para cada producto del núcleo con marca se comparó su precio mediano (junio a noviembre de 2025) entre las tiendas que lo venden.
 
 | Tienda (sucursal monitoreada) | Productos comparados | Más barata o empatada | % |
 |---|---|---|---|
-| Chedraui (9 Poniente) | 734 | 335 | 45.6 |
-| Bodega Aurrera (11 Sur) | 643 | 274 | 42.6 |
+| Chedraui (9 Poniente) | 693 | 315 | 45.5 |
+| Bodega Aurrera (11 Sur) | 603 | 260 | 43.1 |
 | Neto (Calle 3 Norte) | 120 | 49 | 40.8 |
+| City Market (Vía Atlixcáyotl) | 578 | 117 | 20.2 |
 | Farmacia Guadalajara (31 Poniente) | 387 | 78 | 20.2 |
-| City Market (Vía Atlixcáyotl) | 612 | 122 | 19.9 |
-| Wal-mart (Blvd. Atlixco) | 683 | 103 | 15.1 |
+| Wal-mart (Blvd. Atlixco) | 641 | 97 | 15.1 |
 | Oxxo (17 Sur) | 188 | 26 | 13.8 |
-| Mega Soriana (Blvd. Héroes del 5 de Mayo) | 773 | 98 | 12.7 |
+| Mega Soriana (Blvd. Héroes del 5 de Mayo) | 730 | 88 | 12.1 |
 
-**Lectura:** la sucursal de Chedraui fue la más barata, o empató, en el 45.6 % de los 734 productos comparados, seguida de Bodega Aurrera (42.6 %). Mega Soriana y Oxxo lo fueron en menos del 14 %.
+**Lectura:** la sucursal de Chedraui fue la más barata, o empató, en el 45.5 % de los 693 productos comparados, seguida de Bodega Aurrera (43.1 %). Mega Soriana y Oxxo lo fueron en menos del 14 %.
 
 **Cómo interpretarlo:**
+- **Resultado robusto:** al excluir los productos sin marca (200 de 4,140 comparaciones), los porcentajes cambiaron menos de un punto y el orden de las tiendas se mantuvo.
 - **Hay empates:** en varios productos, dos o más tiendas tienen el mismo precio mediano y todas cuentan como "más barata".
 - **El tamaño de muestra varía:** el 40.8 % de Neto se basa en 120 productos, frente a más de 600 en las tiendas grandes.
 - **Mide frecuencia, no magnitud:** una tienda puede ganar muchos productos por centavos y perder otros por mucho. La magnitud se medirá con la brecha contra el mercado y el índice de precios por tienda.
