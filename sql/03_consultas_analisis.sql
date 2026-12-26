@@ -139,31 +139,45 @@ FROM ranking;
 
 
 -- ------------------------------------------------------------
--- Consulta 3. Productos con mayor alza de precio el último mes
--- Pregunta: ¿qué productos subieron más de precio recientemente?
--- (útil para la página de Alertas del tablero)
+-- Consulta 3. Variación mensual de precios ("like-for-like")
+-- Pregunta: ¿qué productos subieron más de precio el último mes?
+-- (alimenta la página de Alertas del tablero)
 --
--- Método:
---   1. Precio mediano de mercado de cada producto en cada mes
---      (mediana de todos sus precios en las tiendas comparables).
---   2. LAG() trae el precio del mes anterior dentro de cada producto.
+-- Método (misma tienda contra sí misma):
+--   1. Precio mediano de cada producto en cada tienda y mes.
+--   2. LAG() trae el precio del mes anterior dentro de cada
+--      combinación producto-tienda.
 --   3. Variación % = (actual - anterior) / anterior * 100.
 --
--- Filtros: es_nucleo (productos con precio en los 6 meses y en
--- >= 3 tiendas) y en_comparacion (8 tiendas comparables).
+-- Por qué así: una primera versión comparaba la mediana de mercado
+-- (todas las tiendas juntas) entre meses y sufría efecto composición:
+-- si una tienda barata no registraba un producto en un mes, la
+-- mediana subía sin que nadie cambiara su precio. Comparar cada
+-- tienda consigo misma elimina ese efecto.
 --
--- Cautela (efecto composición): la mediana mensual mezcla tiendas.
--- Si en un mes una tienda barata no registró un producto, la mediana
--- puede subir sin que ninguna tienda haya subido su precio.
+-- Filtros: es_nucleo (precio en los 6 meses y en >= 3 tiendas) y
+-- en_comparacion (8 tiendas comparables).
+--
+-- Cautela: un alza fuerte puede ser el fin de una promoción del mes
+-- anterior y no un aumento permanente. Para distinguirlo hay que ver
+-- la serie completa de 6 meses (se revisa en el tablero).
+--
+-- Se guarda como VISTA porque la usan la consulta 3a (por tienda),
+-- la 3b (por producto) y la página de Alertas de Power BI.
 -- ------------------------------------------------------------
+DROP VIEW IF EXISTS vw_variacion_mensual_tienda;
+
+CREATE VIEW vw_variacion_mensual_tienda AS
 WITH mensual AS (
-    -- Precio mediano de mercado por producto y mes.
+    -- Paso 1: precio mediano por producto, tienda y mes.
     SELECT
         p.producto_id,
         p.producto_key,
-        DATE_TRUNC('month', f.fecha)::DATE AS mes,   -- primer día del mes, sin hora
+        e.establecimiento_id,
+        e.nombre_comercial,                           -- solo para mostrar
+        DATE_TRUNC('month', f.fecha)::DATE  AS mes,   -- primer día del mes, sin hora
         CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY f.precio) AS NUMERIC(10,2))
-                                           AS precio_mediano
+                                            AS precio_mediano
     FROM fact_precio AS f
     JOIN dim_producto AS p
         ON p.producto_id = f.producto_id
@@ -176,31 +190,89 @@ WITH mensual AS (
     GROUP BY
         p.producto_id,
         p.producto_key,
+        e.establecimiento_id,
+        e.nombre_comercial,
         DATE_TRUNC('month', f.fecha)::DATE
 ),
 
-variacion AS (
-    -- LAG() devuelve el valor de la fila anterior dentro de cada
-    -- producto, ordenado por mes. En el primer mes devuelve NULL.
+con_anterior AS (
+    -- Paso 2: precio del mes anterior de la MISMA tienda.
+    -- PARTITION BY producto + tienda: cada combinación es su propia
+    -- serie de tiempo; sin esto, LAG mezclaría tiendas o productos.
+    -- La identidad de la tienda es establecimiento_id, no su nombre.
     SELECT
         *,
         LAG(precio_mediano) OVER (
-            PARTITION BY producto_id
+            PARTITION BY producto_id, establecimiento_id
             ORDER BY mes
         ) AS precio_mes_anterior
     FROM mensual
 )
 
--- Consulta final: solo el último mes disponible y las 15 mayores alzas.
--- MAX(mes) hace que la consulta se actualice sola al agregar meses.
+-- Paso 3: variación porcentual (NULL en el primer mes de cada serie).
 SELECT
+    producto_id,
+    producto_key,
+    establecimiento_id,
+    nombre_comercial,
+    mes,
+    precio_mes_anterior,
+    precio_mediano                                     AS precio_actual,
+    ROUND((precio_mediano - precio_mes_anterior)
+          / precio_mes_anterior * 100, 2)              AS variacion_pct
+FROM con_anterior;
+
+
+-- ------------------------------------------------------------
+-- Consulta 3a. Mayores alzas por tienda en el último mes
+-- Ejemplo de lectura: "Walmart subió la mantequilla Gloria 50 %".
+-- MAX(mes) hace que la consulta se actualice sola al agregar meses.
+-- Resultado 2026-12-25 (nov vs oct 2025): mayores alzas entre +47 % y
+-- +65 %; la mantequilla Gloria 90 g subió de 20 a 30 pesos (+50 %) en
+-- Walmart, Bodega Aurrera y City Market.
+-- ------------------------------------------------------------
+SELECT
+    nombre_comercial,
     producto_key,
     mes,
     precio_mes_anterior,
-    precio_mediano                                       AS precio_actual,
-    ROUND((precio_mediano - precio_mes_anterior)
-          / precio_mes_anterior * 100, 1)                AS variacion_pct
-FROM variacion
-WHERE mes = (SELECT MAX(mes) FROM mensual)
-ORDER BY variacion_pct DESC NULLS LAST   -- mayores alzas primero; nulos al final
+    precio_actual,
+    ROUND(variacion_pct, 1) AS variacion_pct
+FROM vw_variacion_mensual_tienda
+WHERE mes = (SELECT MAX(mes) FROM vw_variacion_mensual_tienda)
+ORDER BY variacion_pct DESC NULLS LAST    -- mayores alzas primero; nulos al final
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- Consulta 3b. Mayores alzas por producto (consenso entre tiendas)
+-- Pregunta: ¿qué productos están subiendo en el mercado, no solo
+-- en una tienda?
+--
+-- Para cada producto, resume las variaciones de las tiendas que lo
+-- venden:
+--   variacion_mediana_pct -> variación típica entre tiendas
+--   tiendas_con_dato      -> cuántas tiendas tienen ambos meses
+--   tiendas_que_subieron  -> cuántas subieron el precio (consenso)
+--
+-- HAVING COUNT(*) >= 2: se exige al menos 2 tiendas para hablar de
+-- tendencia de mercado; con una sola tienda, el resultado ya aparece
+-- en la consulta 3a.
+-- ------------------------------------------------------------
+SELECT
+    producto_id,
+    producto_key,
+    CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY variacion_pct) AS NUMERIC(10,1))
+                                              AS variacion_mediana_pct,
+    COUNT(*)                                  AS tiendas_con_dato,
+    COUNT(*) FILTER (WHERE variacion_pct > 0) AS tiendas_que_subieron,
+    COUNT(*) FILTER (WHERE variacion_pct < 0) AS tiendas_que_bajaron
+FROM vw_variacion_mensual_tienda
+WHERE mes = (SELECT MAX(mes) FROM vw_variacion_mensual_tienda)
+  AND variacion_pct IS NOT NULL               -- solo tiendas con dato en ambos meses
+GROUP BY
+    producto_id,
+    producto_key
+HAVING COUNT(*) >= 2
+ORDER BY variacion_mediana_pct DESC
 LIMIT 15;

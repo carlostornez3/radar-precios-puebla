@@ -2,7 +2,7 @@
 
 > **Caso simulado con datos públicos.** No existe un cliente real: el proyecto plantea la pregunta que se haría el dueño de un minisúper en Puebla y la responde con datos abiertos de PROFECO.
 
-**Estado:** en desarrollo (modelo de datos completo; consultas de análisis y tablero en Power BI en curso).
+**Estado:** en desarrollo (modelo de datos completo; consultas de análisis en curso; tablero en Power BI pendiente).
 
 ---
 
@@ -97,6 +97,7 @@ erDiagram
         text presentacion
         text marca
         int categoria_id FK
+        boolean es_nucleo
     }
     dim_categoria {
         int categoria_id PK
@@ -121,7 +122,7 @@ erDiagram
 
 - **`fact_precio`**: una fila por cada precio registrado (la medición).
 - **Dimensiones**: describen una sola vez cada producto, categoría, tienda y cadena.
-- **`en_comparacion`**: bandera que guarda como dato la regla de qué cadenas entran a las comparaciones, en lugar de repetirla en cada consulta.
+- **`en_comparacion`** y **`es_nucleo`**: banderas que guardan como dato las reglas de qué tiendas y qué productos entran a las comparaciones, en lugar de repetirlas en cada consulta.
 - **Integridad**: llaves foráneas, restricciones `UNIQUE` y `CHECK` (precio mayor a 0, catálogo válido) protegen los datos dentro de la base.
 
 ---
@@ -142,6 +143,7 @@ radar-precios-puebla/
 ├── sql/
 │   ├── 01_schema.sql           Creación del esquema estrella
 │   ├── 02_poblar_modelo.sql    Normalización de staging al modelo
+│   ├── 03_consultas_analisis.sql  Consultas que responden las preguntas de negocio
 │   └── diagnosticos_calidad.sql  Revisiones de calidad de datos
 ├── powerbi/                    Tablero (en desarrollo)
 ├── .env.example                Plantilla de variables de conexión
@@ -153,7 +155,7 @@ radar-precios-puebla/
 ## Decisiones de alcance
 
 1. **Catálogos:** solo `Basicos` y `Pacic`. Se excluyen medicamentos, electrodomésticos, juguetes, productos de temporada, frutas y legumbres, y pescados y mariscos frescos, por estar fuera del giro de un minisúper.
-2. **Productos analizados ("núcleo"):** las comparaciones y tendencias usan solo productos con precio en **3 o más tiendas comparables y en los 6 meses** (843 productos en la exploración con Python; pendiente de recalcular en SQL).
+2. **Productos analizados ("núcleo"):** las comparaciones y tendencias usan solo productos con precio en **3 o más tiendas comparables y en los 6 meses**: 843 productos. Se calcula en SQL con la bandera `es_nucleo` de `dim_producto` y coincide con el cálculo independiente hecho en Python.
 3. **Tiendas comparadas (8):** Wal-mart, Mega Soriana, Chedraui, Bodega Aurrera, City Market, Farmacia Guadalajara, Oxxo y Neto. Se excluyen *Tortillerías Tradicionales* (16 negocios, 1 producto) y *Panaderías Tradicionales* (2 negocios, 2 productos), por no ser cadenas comparables.
 4. **Canasta PACIC:** solo 5 tiendas tienen los 24 productos. **Regla:** una tienda entra al costo de la canasta de un mes solo si ese mes tiene los 24 productos. No se imputan precios faltantes. Por esta regla, Bodega Aurrera queda fuera en junio de 2025 (23 de 24 productos).
 5. **Transparencia muestral:** toda comparación entre tiendas muestra cuántos productos se compararon.
@@ -206,7 +208,8 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
    ```bash
    python src/cargar_staging.py
    ```
-6. **Poblar el modelo:** ejecutar `sql/02_poblar_modelo.sql`. La consulta de verificación al final debe mostrar 89,094 precios.
+6. **Poblar el modelo:** ejecutar `sql/02_poblar_modelo.sql`. La consulta de verificación al final debe mostrar 89,094 precios y 843 productos en el núcleo.
+7. **Análisis:** ejecutar `sql/03_consultas_analisis.sql`.
 
 ---
 
@@ -216,7 +219,11 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Proceso reproducible de preparación con validaciones (Python)
 - [x] Esquema estrella en PostgreSQL y carga transaccional
 - [x] Diagnósticos de calidad de datos (SQL)
-- [ ] Consultas de análisis: medianas, rankings, variación mensual y canasta PACIC (SQL)
+- [x] Consulta 1: precio mediano por producto y tienda (vista)
+- [x] Consulta 2: ranking de tiendas más baratas (`RANK()`)
+- [x] Consulta 3: variación mensual "like-for-like" por tienda y por producto (`LAG()`, vista)
+- [ ] Consulta 4: productos con precio muy por encima del mercado (CTE)
+- [ ] Consulta 5: costo de la canasta PACIC por tienda y mes
 - [ ] Índice de precios por tienda con regresión de efectos fijos (Python)
 - [ ] Tablero de decisiones (Power BI)
 - [ ] Hallazgos
@@ -225,10 +232,54 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 
 ## Hallazgos
 
-*Pendiente: esta sección se completará con los resultados del análisis y del tablero.*
+*Resultados preliminares; la sección se completará con el resto del análisis y el tablero.*
+
+### ¿Qué tienda es la más barata con más frecuencia?
+
+Para cada producto del núcleo se comparó su precio mediano (junio a noviembre de 2025) entre las tiendas que lo venden.
+
+| Tienda (sucursal monitoreada) | Productos comparados | Más barata o empatada | % |
+|---|---|---|---|
+| Chedraui (9 Poniente) | 734 | 335 | 45.6 |
+| Bodega Aurrera (11 Sur) | 643 | 274 | 42.6 |
+| Neto (Calle 3 Norte) | 120 | 49 | 40.8 |
+| Farmacia Guadalajara (31 Poniente) | 387 | 78 | 20.2 |
+| City Market (Vía Atlixcáyotl) | 612 | 122 | 19.9 |
+| Wal-mart (Blvd. Atlixco) | 683 | 103 | 15.1 |
+| Oxxo (17 Sur) | 188 | 26 | 13.8 |
+| Mega Soriana (Blvd. Héroes del 5 de Mayo) | 773 | 98 | 12.7 |
+
+**Lectura:** la sucursal de Chedraui fue la más barata, o empató, en el 45.6 % de los 734 productos comparados, seguida de Bodega Aurrera (42.6 %). Mega Soriana y Oxxo lo fueron en menos del 14 %.
+
+**Cómo interpretarlo:**
+- **Hay empates:** en varios productos, dos o más tiendas tienen el mismo precio mediano y todas cuentan como "más barata".
+- **El tamaño de muestra varía:** el 40.8 % de Neto se basa en 120 productos, frente a más de 600 en las tiendas grandes.
+- **Mide frecuencia, no magnitud:** una tienda puede ganar muchos productos por centavos y perder otros por mucho. La magnitud se medirá con la brecha contra el mercado y el índice de precios por tienda.
+
+### ¿Qué productos subieron más de precio en noviembre de 2025?
+
+Se comparó el precio mediano de noviembre contra el de octubre **dentro de cada tienda** (cada tienda contra sí misma) y después se resumió por producto. Se exigieron al menos 2 tiendas con dato en ambos meses.
+
+| Producto | Variación mediana | Tiendas que subieron / con dato |
+|---|---|---|
+| Mantequilla Gloria, barra 90 g sin sal | +49.8 % | 3 / 5 |
+| Toalla femenina Always, 22 piezas extra largas | +42.0 % | 2 / 3 |
+| Carne de cerdo (cabeza), 1 kg a granel | +33.0 % | **4 / 4** |
+| Queso tipo americano La Villita, 175 g | +30.4 % | 2 / 3 |
+| Aceite de maíz Mazola, 765 ml | +30.4 % | 2 / 3 |
+| Refresco Squirt, 2 L no retornable | +26.0 % | **5 / 6** |
+| Chiles chipotles San Marcos, lata 215 g | +23.9 % | 3 / 5 |
+| Cerveza Bohemia Pilsner, 6 botellas | +22.7 % | 3 / 4 |
+
+**Lectura:** las señales más sólidas son las que combinan un alza grande con acuerdo entre tiendas. La carne de cerdo subió en las 4 tiendas que la venden (mediana +33 %) y el refresco Squirt de 2 L en 5 de 6 (+26 %). La mantequilla Gloria pasó de 20 a 30 pesos en Walmart, Bodega Aurrera y City Market el mismo mes, lo que apunta a un cambio del proveedor más que a una decisión de cada tienda.
+
+**Cómo interpretarlo:**
+- **Por qué cada tienda contra sí misma:** una primera versión comparaba la mediana de todas las tiendas juntas y mostraba alzas que en parte se debían a qué tiendas registraron el producto cada mes (efecto composición). Comparar cada tienda consigo misma elimina ese sesgo.
+- **Puede ser el fin de una promoción:** un alza de octubre a noviembre puede significar que en octubre había una oferta, no que el precio subió de forma permanente. La serie de 6 meses en el tablero permitirá distinguirlo.
+- **Con 2 o 3 tiendas, el consenso es débil:** la columna de tiendas que subieron indica qué tan generalizada es cada alza.
 
 ---
 
 ## Autor
 
-Jose Carlos Tornez Membrila · [LinkedIn](https://www.linkedin.com/in/carlos-tornez-859a17144/) · [GitHub](https://github.com/carlostornez3)
+**Jose Carlos Tornez Membrila** · [LinkedIn](https://www.linkedin.com/in/carlos-tornez-859a17144/) · [GitHub](https://github.com/carlostornez3)
