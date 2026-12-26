@@ -418,3 +418,82 @@ SELECT COUNT(*) AS total_comparados
 FROM vw_mediana_producto_tienda AS v
 JOIN mercado AS m
     ON m.producto_id = v.producto_id;
+
+
+-- ------------------------------------------------------------
+-- Consulta 5. Costo de la canasta PACIC por tienda y mes
+-- Pregunta: ¿cuánto cuesta la canasta PACIC (24 productos) en cada
+-- tienda y cómo cambia mes a mes?
+--
+-- Método:
+--   1. Para cada tienda, mes y producto genérico (Aceite, Atún...),
+--      se toma el precio de la OPCIÓN MÁS BARATA registrada (MIN):
+--      lo que pagaría un cliente que elige la versión más económica.
+--   2. Se suman los 24 productos.
+--
+-- Por qué por producto genérico y no por presentación: no existe
+-- una canasta fija de presentaciones idénticas en las 5 tiendas
+-- (diagnóstico A6); los empacados se cumplen con la marca propia
+-- de cada cadena.
+--
+-- Regla: una tienda entra a un mes solo si tiene los 24 productos
+-- (HAVING COUNT(*) = 24). No se imputan precios faltantes.
+--
+-- Filtros: catálogo Pacic y tiendas comparables. NO se aplican
+-- es_nucleo ni la exclusión de productos sin marca: la canasta usa
+-- sus 24 productos tal como los define PROFECO (varios son genéricos
+-- a granel, como jitomate o carne).
+--
+-- Cautelas:
+--   - No es el costo oficial de PROFECO (calculado para una familia
+--     de cuatro con sus propias cantidades); no se compara con el
+--     tope de 910 pesos. Sirve para comparar tiendas entre sí.
+--   - Un mismo producto puede variar algo de tamaño entre tiendas
+--     (por ejemplo, aceite de 850 a 946 ml).
+--
+-- Resultado 2026-12-26: 29 filas (5 tiendas x 6 meses, menos
+-- Bodega Aurrera en junio, con 23 de 24). Costos de 613.90 a
+-- 710.25 pesos; la tienda más cara de cada mes cuesta entre
+-- 70 y 92 pesos (11 % a 15 %) más que la más barata.
+-- ------------------------------------------------------------
+WITH producto_mes AS (
+    -- Paso 1: precio de la opción más barata de cada producto
+    -- genérico, por tienda y mes.
+    SELECT
+        c.nombre                            AS cadena,
+        e.direccion,
+        DATE_TRUNC('month', f.fecha)::DATE  AS mes,   -- primer día del mes, sin hora
+        p.producto,                                   -- nombre genérico, no la llave
+        MIN(f.precio)                       AS precio_minimo
+    FROM fact_precio AS f
+    JOIN dim_producto AS p
+        ON p.producto_id = f.producto_id
+    JOIN dim_establecimiento AS e
+        ON e.establecimiento_id = f.establecimiento_id
+    JOIN dim_cadena AS c
+        ON c.cadena_id = e.cadena_id
+    WHERE f.catalogo = 'Pacic'
+      AND c.en_comparacion
+    GROUP BY
+        c.nombre,
+        e.direccion,
+        DATE_TRUNC('month', f.fecha)::DATE,
+        p.producto
+)
+
+-- Paso 2: costo de la canasta por tienda y mes.
+SELECT
+    cadena,
+    direccion,
+    mes,
+    SUM(precio_minimo)  AS costo_canasta,
+    COUNT(*)            AS n_productos    -- una fila por producto genérico
+FROM producto_mes
+GROUP BY
+    cadena,
+    direccion,
+    mes
+HAVING COUNT(*) = 24                      -- solo meses con la canasta completa
+ORDER BY
+    mes,
+    costo_canasta;                        -- la más barata primero en cada mes

@@ -17,7 +17,7 @@ El dueño o encargado de compras de un minisúper o tienda de abarrotes en Puebl
 - **Fijar precios:** saber si su lista está por encima o por debajo del rango del mercado en cada producto.
 - **Elegir productos "gancho":** identificar artículos en los que vale la pena ser el más barato para atraer clientes.
 - **Reabastecerse de urgencia:** saber qué tienda vende más barato cuando necesita comprar al menudeo.
-- **Seguir la canasta básica:** comparar el costo de la canasta PACIC (24 productos) entre tiendas y contra el tope oficial de 910 pesos.
+- **Seguir la canasta básica:** comparar entre tiendas, mes a mes, el costo de la canasta PACIC (24 productos).
 
 ---
 
@@ -158,6 +158,7 @@ radar-precios-puebla/
 2. **Productos analizados ("núcleo"):** las comparaciones y tendencias usan solo productos con precio en **3 o más tiendas comparables y en los 6 meses**: 843 productos. Se calcula en SQL con la bandera `es_nucleo` de `dim_producto` y coincide con el cálculo independiente hecho en Python.
 3. **Tiendas comparadas (8):** Wal-mart, Mega Soriana, Chedraui, Bodega Aurrera, City Market, Farmacia Guadalajara, Oxxo y Neto. Se excluyen *Tortillerías Tradicionales* (16 negocios, 1 producto) y *Panaderías Tradicionales* (2 negocios, 2 productos), por no ser cadenas comparables.
 4. **Canasta PACIC:** solo 5 tiendas tienen los 24 productos. **Regla:** una tienda entra al costo de la canasta de un mes solo si ese mes tiene los 24 productos. No se imputan precios faltantes. Por esta regla, Bodega Aurrera queda fuera en junio de 2025 (23 de 24 productos).
+   **Método:** para cada tienda, mes y producto genérico (aceite, arroz, atún…) se toma el precio de **la opción más barata** registrada, y se suman los 24. No se usa una lista fija de presentaciones porque no existe: solo 11 de los 24 productos tienen una presentación idéntica en las 5 tiendas. Los empacados (aceite, arroz, frijol, leche, pasta…) se cumplen con la marca propia de cada cadena.
 5. **Transparencia muestral:** toda comparación entre tiendas muestra cuántos productos se compararon.
 6. **Productos sin marca (`S/m`) fuera de las comparaciones entre tiendas:** pan dulce, jitomate, carnes a granel y similares no son idénticos de una tienda a otra (cambian calidad y corte), así que se excluyen del ranking de tiendas y de la brecha contra el mercado. Sí se incluyen en la variación mensual, donde cada tienda se compara consigo misma, y en la canasta PACIC, que PROFECO define con productos genéricos.
 
@@ -185,6 +186,8 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - **El "mercado" son las tiendas que monitorea PROFECO**, no las tiendas de abarrotes independientes.
 - **Solo precios al público, sin costos:** el análisis no mide márgenes de ganancia.
 - **Registros desiguales por mes:** junio y la segunda quincena de octubre tienen menos registros que el resto.
+- **La canasta PACIC de este análisis no es el costo oficial.** Suma una unidad de la opción más barata de cada producto; PROFECO calcula la canasta para una familia de cuatro con sus propias cantidades y presentaciones, y reportó costos promedio de entre 830 y 890 pesos en 2026. Por eso no se compara contra el tope oficial de 910 pesos: la métrica sirve para comparar tiendas entre sí y su evolución.
+- **Presentaciones no idénticas en la canasta:** un mismo producto genérico puede venir en tamaños algo distintos según la tienda (por ejemplo, aceite de 850 a 946 ml, una diferencia de hasta 11 %).
 
 ---
 
@@ -224,7 +227,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Consulta 2: ranking de tiendas más baratas (`RANK()`), sin productos sin marca
 - [x] Consulta 3: variación mensual "like-for-like" por tienda y por producto (`LAG()`, vista)
 - [x] Consulta 4: brecha contra el mercado por producto y por tienda (CTE)
-- [ ] Consulta 5: costo de la canasta PACIC por tienda y mes
+- [x] Consulta 5: costo de la canasta PACIC por tienda y mes (`HAVING`)
 - [ ] Índice de precios por tienda con regresión de efectos fijos (Python)
 - [ ] Tablero de decisiones (Power BI)
 - [ ] Hallazgos
@@ -285,6 +288,27 @@ El ranking anterior dice **con qué frecuencia** gana cada tienda; esta sección
 **Cómo interpretarlo:**
 - **Una brecha de 0.0 % no es un error:** cuando una tienda está en el centro de los precios de un producto, ella misma es el precio de mercado. Wal-mart y City Market ocupan ese lugar con frecuencia.
 - **Excluye productos sin marca**, por la decisión de alcance 6.
+
+### ¿Cuánto cuesta la canasta PACIC en cada tienda?
+
+Costo de comprar una unidad de cada uno de los 24 productos de la canasta PACIC en su opción más barata, por tienda y mes (en pesos):
+
+| Tienda (sucursal monitoreada) | Jun | Jul | Ago | Sep | Oct | Nov |
+|---|---|---|---|---|---|---|
+| Bodega Aurrera (11 Sur) | — | 632.10 | **619.70** | 655.50 | **613.90** | **624.70** |
+| Chedraui (9 Poniente) | **624.20** | **620.00** | 620.80 | **629.40** | 622.30 | 626.90 |
+| Mega Soriana (Blvd. Héroes del 5 de Mayo) | 698.70 | 661.40 | 659.90 | 648.10 | 644.70 | 659.40 |
+| Wal-mart (Blvd. Atlixco) | 633.20 | 648.30 | 690.40 | 693.20 | 659.20 | 681.30 |
+| City Market (Vía Atlixcáyotl) | 695.75 | 710.25 | 705.25 | 699.45 | 706.00 | 697.30 |
+
+*En negritas, la más barata de cada mes. Bodega Aurrera no aparece en junio porque ese mes le faltó 1 de los 24 productos.*
+
+**Lectura:**
+- **La misma canasta cuesta entre 70 y 92 pesos más (11 % a 15 %)** en la tienda más cara que en la más barata de cada mes.
+- **Chedraui y Bodega Aurrera se turnan el primer lugar** todos los meses; City Market es la más cara en 5 de 6 meses. Coincide con el ranking de frecuencia y con la brecha contra el mercado.
+- **Tendencias:** Wal-mart subió de 633 a 681 pesos (+7.6 %) entre junio y noviembre; Mega Soriana bajó de 699 a 659 (−5.6 %); Chedraui se mantuvo prácticamente estable.
+
+**Cómo interpretarlo:** este costo no es el oficial de PROFECO ni se compara con el tope de 910 pesos (ver *Limitaciones*); sirve para comparar tiendas entre sí y seguir su evolución.
 
 ### ¿Qué productos subieron más de precio en noviembre de 2025?
 

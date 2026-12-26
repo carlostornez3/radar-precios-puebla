@@ -106,3 +106,46 @@ JOIN dim_cadena AS c
     ON c.cadena_id = e.cadena_id  -- traduce cadena_id a su nombre
 GROUP BY c.nombre                 -- un grupo por cadena
 ORDER BY num_tiendas DESC;        -- las de más tiendas primero
+
+
+-- ------------------------------------------------------------
+-- A6. ¿Existe una presentación común de cada producto PACIC
+--     en las 5 tiendas?
+-- Objetivo: decidir cómo calcular el costo de la canasta PACIC.
+-- Lo ideal sería una canasta fija de 24 presentaciones idénticas
+-- (mismo producto, tamaño y marca) en todas las tiendas.
+--
+-- Lectura: para cada producto genérico, la primera fila es la
+-- presentación con más tiendas; si n_tiendas = 5, existe una
+-- presentación común.
+--
+-- Resultado 2026-12-26:
+--   Solo 11 de los 24 productos tienen una presentación en las
+--   5 tiendas (frescos y a granel, más huevo Bachoco y atún
+--   Mazatún). Los empacados (aceite, arroz, frijol, leche, pasta,
+--   papel, jabón, sardina...) se cumplen con la marca propia de
+--   cada cadena y no pasan de 2 o 3 tiendas.
+-- Decisión: la canasta se calcula por producto genérico, con la
+-- opción más barata de cada tienda (consulta 5).
+-- ------------------------------------------------------------
+SELECT
+    p.producto,
+    p.producto_key,
+    COUNT(DISTINCT e.establecimiento_id)  AS n_tiendas,
+    COUNT(*)                              AS observaciones
+FROM fact_precio AS f
+JOIN dim_producto AS p
+    ON p.producto_id = f.producto_id
+JOIN dim_establecimiento AS e
+    ON e.establecimiento_id = f.establecimiento_id
+JOIN dim_cadena AS c
+    ON c.cadena_id = e.cadena_id
+WHERE f.catalogo = 'Pacic'
+  AND c.en_comparacion
+GROUP BY
+    p.producto,
+    p.producto_key
+ORDER BY
+    p.producto,
+    n_tiendas DESC,          -- la presentación con más tiendas primero
+    observaciones DESC;
