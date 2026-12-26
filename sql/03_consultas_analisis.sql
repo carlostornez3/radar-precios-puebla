@@ -136,3 +136,71 @@ SELECT
     COUNT(*)                             AS total_comparados,
     COUNT(*) FILTER (WHERE posicion = 1) AS total_ganadores
 FROM ranking;
+
+
+-- ------------------------------------------------------------
+-- Consulta 3. Productos con mayor alza de precio el último mes
+-- Pregunta: ¿qué productos subieron más de precio recientemente?
+-- (útil para la página de Alertas del tablero)
+--
+-- Método:
+--   1. Precio mediano de mercado de cada producto en cada mes
+--      (mediana de todos sus precios en las tiendas comparables).
+--   2. LAG() trae el precio del mes anterior dentro de cada producto.
+--   3. Variación % = (actual - anterior) / anterior * 100.
+--
+-- Filtros: es_nucleo (productos con precio en los 6 meses y en
+-- >= 3 tiendas) y en_comparacion (8 tiendas comparables).
+--
+-- Cautela (efecto composición): la mediana mensual mezcla tiendas.
+-- Si en un mes una tienda barata no registró un producto, la mediana
+-- puede subir sin que ninguna tienda haya subido su precio.
+-- ------------------------------------------------------------
+WITH mensual AS (
+    -- Precio mediano de mercado por producto y mes.
+    SELECT
+        p.producto_id,
+        p.producto_key,
+        DATE_TRUNC('month', f.fecha)::DATE AS mes,   -- primer día del mes, sin hora
+        CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY f.precio) AS NUMERIC(10,2))
+                                           AS precio_mediano
+    FROM fact_precio AS f
+    JOIN dim_producto AS p
+        ON p.producto_id = f.producto_id
+    JOIN dim_establecimiento AS e
+        ON e.establecimiento_id = f.establecimiento_id
+    JOIN dim_cadena AS c
+        ON c.cadena_id = e.cadena_id
+    WHERE p.es_nucleo
+      AND c.en_comparacion
+    GROUP BY
+        p.producto_id,
+        p.producto_key,
+        DATE_TRUNC('month', f.fecha)::DATE
+),
+
+variacion AS (
+    -- LAG() devuelve el valor de la fila anterior dentro de cada
+    -- producto, ordenado por mes. En el primer mes devuelve NULL.
+    SELECT
+        *,
+        LAG(precio_mediano) OVER (
+            PARTITION BY producto_id
+            ORDER BY mes
+        ) AS precio_mes_anterior
+    FROM mensual
+)
+
+-- Consulta final: solo el último mes disponible y las 15 mayores alzas.
+-- MAX(mes) hace que la consulta se actualice sola al agregar meses.
+SELECT
+    producto_key,
+    mes,
+    precio_mes_anterior,
+    precio_mediano                                       AS precio_actual,
+    ROUND((precio_mediano - precio_mes_anterior)
+          / precio_mes_anterior * 100, 1)                AS variacion_pct
+FROM variacion
+WHERE mes = (SELECT MAX(mes) FROM mensual)
+ORDER BY variacion_pct DESC NULLS LAST   -- mayores alzas primero; nulos al final
+LIMIT 15;
