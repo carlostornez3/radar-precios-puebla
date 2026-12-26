@@ -136,7 +136,8 @@ radar-precios-puebla/
 │   └── interim/                Parquet limpio de Puebla
 ├── notebooks/
 │   ├── 01_exploracion.ipynb    Exploración de un mes y decisiones iniciales
-│   └── 02_cobertura.ipynb      Cobertura de 6 meses y decisiones de alcance
+│   ├── 02_cobertura.ipynb      Cobertura de 6 meses y decisiones de alcance
+│   └── 03_indice_precios.ipynb Índice de precios por tienda (regresión con efectos fijos)
 ├── src/
 │   ├── preparar_qqp.py         Preparación y validación de los CSV
 │   └── cargar_staging.py       Carga del Parquet a PostgreSQL
@@ -197,7 +198,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 
 - Python 3.11 o superior
 - PostgreSQL 15 o superior (se usa `UNIQUE NULLS NOT DISTINCT`)
-- Paquetes de Python: `pandas`, `pyarrow`, `sqlalchemy`, `psycopg[binary]`, `python-dotenv`, `jupyter`
+- Paquetes de Python: `pandas`, `numpy`, `pyarrow`, `sqlalchemy`, `psycopg[binary]`, `python-dotenv`, `statsmodels`, `jupyter`
 
 ### Pasos
 
@@ -214,6 +215,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
    ```
 6. **Poblar el modelo:** ejecutar `sql/02_poblar_modelo.sql`. La consulta de verificación al final debe mostrar 89,094 precios y 843 productos en el núcleo.
 7. **Análisis:** ejecutar `sql/03_consultas_analisis.sql`.
+8. **Índice de precios por tienda:** ejecutar `notebooks/03_indice_precios.ipynb` (requiere además `statsmodels`). Guarda el resultado en la tabla `resultado_indice_tienda`.
 
 ---
 
@@ -228,7 +230,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Consulta 3: variación mensual "like-for-like" por tienda y por producto (`LAG()`, vista)
 - [x] Consulta 4: brecha contra el mercado por producto y por tienda (CTE)
 - [x] Consulta 5: costo de la canasta PACIC por tienda y mes (`HAVING`)
-- [ ] Índice de precios por tienda con regresión de efectos fijos (Python)
+- [x] Índice de precios por tienda con regresión de efectos fijos (Python)
 - [ ] Tablero de decisiones (Power BI)
 - [ ] Hallazgos
 
@@ -288,6 +290,35 @@ El ranking anterior dice **con qué frecuencia** gana cada tienda; esta sección
 **Cómo interpretarlo:**
 - **Una brecha de 0.0 % no es un error:** cuando una tienda está en el centro de los precios de un producto, ella misma es el precio de mercado. Wal-mart y City Market ocupan ese lugar con frecuencia.
 - **Excluye productos sin marca**, por la decisión de alcance 6.
+
+### Índice de precios por tienda: una sola cifra, comparando el mismo producto
+
+Para resumir frecuencia y magnitud en un solo número se ajustó una regresión sobre el precio mediano de cada producto con marca en cada tienda (3,940 combinaciones):
+
+> log(precio) = efecto del producto + efecto de la tienda + error
+
+El **efecto del producto** (efecto fijo) absorbe el nivel de precio propio de cada producto, de modo que el **efecto de la tienda** mide cuánto más cara o más barata es esa tienda que la referencia (Wal-mart) **comparando el mismo producto**. Los intervalos de confianza al 95 % usan errores estándar agrupados por producto, porque los precios de un mismo producto en distintas tiendas no son independientes.
+
+| Tienda (sucursal monitoreada) | Índice vs. Wal-mart | Intervalo de confianza 95 % | ¿Diferencia clara? |
+|---|---|---|---|
+| Neto (Calle 3 Norte) | **−6.8 %** | −9.0 % a −4.5 % | Sí |
+| Bodega Aurrera (11 Sur) | −4.5 % | −5.4 % a −3.6 % | Sí |
+| Chedraui (9 Poniente) | −4.5 % | −5.4 % a −3.5 % | Sí |
+| Wal-mart (Blvd. Atlixco) | 0 % (referencia) | — | — |
+| City Market (Vía Atlixcáyotl) | +0.9 % | −0.2 % a +1.9 % | No |
+| Farmacia Guadalajara (31 Poniente) | +3.1 % | +1.4 % a +4.8 % | Sí |
+| Mega Soriana (Blvd. Héroes del 5 de Mayo) | +3.3 % | +2.3 % a +4.4 % | Sí |
+| Oxxo (17 Sur) | **+7.2 %** | +4.6 % a +9.9 % | Sí |
+
+**Lectura:**
+- **Por el mismo producto, Oxxo cobra en promedio alrededor de 15 % más que Neto** (1.072 / 0.932), y Mega Soriana alrededor de 8 % más que Chedraui.
+- **Tres grupos claros:** las baratas (Neto, Bodega Aurrera, Chedraui, entre 4.5 % y 7 % abajo de Wal-mart), las de en medio (Wal-mart y City Market, que no se distinguen entre sí) y las caras (Farmacia Guadalajara, Mega Soriana y Oxxo).
+- **Coincide con los análisis anteriores:** el orden es prácticamente el mismo que el del ranking de frecuencia y el de la brecha contra el mercado. Que tres métodos distintos lleguen a la misma conclusión la hace sólida.
+
+**Cómo interpretarlo:**
+- **City Market parece contradecir a la canasta PACIC,** donde es la más cara. No es contradicción: el índice excluye productos sin marca, y la canasta sí los incluye (jitomate, carnes, frutas y verduras a granel). Lo más probable es que City Market sea cara en frescos y a granel, no en empacados de marca.
+- **El intervalo de Neto es más ancho** porque se comparó en solo 120 productos.
+- **El índice es un promedio y la brecha mediana es el producto típico:** por eso los porcentajes del índice son algo mayores; el promedio incorpora los extremos (por ejemplo, los productos de conveniencia de Oxxo con más de 15 % de sobreprecio).
 
 ### ¿Cuánto cuesta la canasta PACIC en cada tienda?
 
