@@ -223,7 +223,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Consulta 1: precio mediano por producto y tienda (vista)
 - [x] Consulta 2: ranking de tiendas más baratas (`RANK()`), sin productos sin marca
 - [x] Consulta 3: variación mensual "like-for-like" por tienda y por producto (`LAG()`, vista)
-- [ ] Consulta 4: productos con precio muy por encima del mercado (CTE)
+- [x] Consulta 4: brecha contra el mercado por producto y por tienda (CTE)
 - [ ] Consulta 5: costo de la canasta PACIC por tienda y mes
 - [ ] Índice de precios por tienda con regresión de efectos fijos (Python)
 - [ ] Tablero de decisiones (Power BI)
@@ -257,6 +257,34 @@ Para cada producto del núcleo con marca se comparó su precio mediano (junio a 
 - **Hay empates:** en varios productos, dos o más tiendas tienen el mismo precio mediano y todas cuentan como "más barata".
 - **El tamaño de muestra varía:** el 40.8 % de Neto se basa en 120 productos, frente a más de 600 en las tiendas grandes.
 - **Mide frecuencia, no magnitud:** una tienda puede ganar muchos productos por centavos y perder otros por mucho. La magnitud se medirá con la brecha contra el mercado y el índice de precios por tienda.
+
+### ¿Qué tan cara es cada tienda frente al mercado?
+
+El ranking anterior dice **con qué frecuencia** gana cada tienda; esta sección mide **por cuánto**. Para cada producto con marca se calculó un precio de mercado (la mediana de los precios medianos de las tiendas que lo venden, para que cada tienda pese igual) y la brecha de cada tienda contra ese precio.
+
+| Tienda (sucursal monitoreada) | Productos comparados | Brecha del producto típico | Productos > 15 % arriba | Productos > 15 % abajo |
+|---|---|---|---|---|
+| Oxxo (17 Sur) | 188 | **+4.1 %** | 45 (23.9 %) | 9 |
+| Mega Soriana (Blvd. Héroes del 5 de Mayo) | 730 | +2.6 % | 51 (7.0 %) | 10 |
+| Farmacia Guadalajara (31 Poniente) | 387 | +1.2 % | 52 (13.4 %) | 19 |
+| Wal-mart (Blvd. Atlixco) | 641 | 0.0 % | 16 (2.5 %) | 16 |
+| City Market (Vía Atlixcáyotl) | 578 | 0.0 % | 32 (5.5 %) | 16 |
+| Bodega Aurrera (11 Sur) | 603 | −1.3 % | 8 (1.3 %) | 52 |
+| Chedraui (9 Poniente) | 693 | −1.9 % | 3 (0.4 %) | 56 |
+| Neto (Calle 3 Norte) | 120 | **−2.8 %** | 1 (0.8 %) | 20 |
+
+**Lectura:**
+- **En el producto típico, las diferencias son pequeñas:** entre −2.8 % (Neto) y +4.1 % (Oxxo). Las tiendas no se distinguen tanto por su precio "normal" como por sus extremos.
+- **Las diferencias reales están en las colas.** Casi 1 de cada 4 productos de Oxxo (23.9 %) cuesta más de 15 % sobre el mercado, sobre todo agua embotellada, refrescos, sopas instantáneas, galletas y cerveza (por ejemplo, agua Ciel de 1 L a $18.00 contra $10.75 de mercado). En el otro extremo, Chedraui tiene 56 productos más de 15 % por debajo del mercado y solo 3 por encima.
+- **Coincide con el ranking de frecuencia:** Neto, Chedraui y Bodega Aurrera son a la vez las que más veces ganan y las que tienen brecha típica negativa; Oxxo y Mega Soriana, lo contrario.
+
+**Qué significa para un minisúper:**
+- **Oxxo es su competidor directo y cobra una prima de conveniencia amplia** en bebidas, botanas y sopas instantáneas: ahí hay margen para vender por debajo de Oxxo y seguir por encima del supermercado.
+- **Para reabastecerse al menudeo**, las referencias más baratas son Chedraui, Bodega Aurrera y Neto.
+
+**Cómo interpretarlo:**
+- **Una brecha de 0.0 % no es un error:** cuando una tienda está en el centro de los precios de un producto, ella misma es el precio de mercado. Wal-mart y City Market ocupan ese lugar con frecuencia.
+- **Excluye productos sin marca**, por la decisión de alcance 6.
 
 ### ¿Qué productos subieron más de precio en noviembre de 2025?
 

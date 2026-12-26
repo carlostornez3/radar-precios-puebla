@@ -333,3 +333,88 @@ JOIN mercado AS m                   -- cada fila producto-tienda recibe el
 WHERE ((v.precio_mediano - m.precio_mercado) / m.precio_mercado * 100 > 15) AND v.producto_key NOT LIKE '%| S/m'
 ORDER BY brecha_pct DESC;
 
+-- ------------------------------------------------------------
+-- Consulta 4b. ¿Qué tan cara es cada tienda frente al mercado?
+-- Pregunta: en un producto típico, ¿cuánto cobra cada tienda por
+-- encima (o por debajo) del precio de mercado?
+--
+-- Complementa la consulta 2: aquella mide FRECUENCIA (en cuántos
+-- productos es la más barata); esta mide MAGNITUD (por cuánto).
+--
+-- Definiciones (iguales a la 4a):
+--   precio de mercado -> mediana de las medianas de las tiendas
+--                        (cada tienda pesa lo mismo)
+--   brecha %          -> (precio tienda - precio mercado)
+--                        / precio mercado * 100
+--   brecha mediana    -> brecha del producto típico de la tienda;
+--                        negativa = más barata que el mercado
+--
+-- Se excluyen productos sin marca (S/m): no son idénticos entre
+-- tiendas (calidad y corte varían), así que su brecha mediría
+-- diferencias de producto, no de precio.
+-- ------------------------------------------------------------
+WITH mercado AS (
+    -- Precio de mercado por producto.
+    -- La vista tiene una fila por producto y tienda, así que
+    -- COUNT(*) por producto = número de tiendas que lo venden.
+    SELECT
+        producto_id,
+        CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY precio_mediano) AS NUMERIC(10,2))
+                  AS precio_mercado,
+        COUNT(*)  AS tiendas
+    FROM vw_mediana_producto_tienda
+    WHERE producto_key NOT LIKE '%| S/m'      -- sin productos sin marca
+    GROUP BY producto_id
+),
+
+brechas AS (
+    -- Brecha de cada tienda en cada producto, SIN redondear
+    -- (el redondeo es solo para mostrar; aquí se usa para calcular).
+    SELECT
+        v.cadena,
+        v.direccion,
+        v.producto_id,
+        (v.precio_mediano - m.precio_mercado)
+            / m.precio_mercado * 100           AS brecha
+    FROM vw_mediana_producto_tienda AS v
+    JOIN mercado AS m
+        ON m.producto_id = v.producto_id
+    -- Los productos S/m ya no están en "mercado", así que el JOIN
+    -- también los descarta aquí.
+)
+
+-- Resumen por tienda.
+SELECT
+    cadena,
+    direccion,
+    COUNT(*)                                       AS productos_comparados,
+
+    -- Cifra principal: brecha del producto típico de la tienda.
+    CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY brecha) AS NUMERIC(10,1))
+                                                   AS brecha_mediana_pct,
+
+    COUNT(*) FILTER (WHERE brecha >  15)           AS productos_arriba_15,
+    COUNT(*) FILTER (WHERE brecha < -15)           AS productos_abajo_15,
+
+    -- Proporción de productos muy caros. Se repiten las expresiones
+    -- porque un alias no se puede usar en el mismo SELECT donde se crea.
+    -- 100.0 (con decimal) fuerza una división decimal.
+    ROUND(COUNT(*) FILTER (WHERE brecha > 15) * 100.0 / COUNT(*), 1)
+                                                   AS pct_arriba_15
+FROM brechas
+GROUP BY cadena, direccion
+ORDER BY brecha_mediana_pct DESC;                  -- la más cara primero
+
+
+-- Verificación de la consulta 4b
+-- Esperado: 3,940 (mismas comparaciones que el ranking sin S/m).
+WITH mercado AS (
+    SELECT producto_id
+    FROM vw_mediana_producto_tienda
+    WHERE producto_key NOT LIKE '%| S/m'
+    GROUP BY producto_id
+)
+SELECT COUNT(*) AS total_comparados
+FROM vw_mediana_producto_tienda AS v
+JOIN mercado AS m
+    ON m.producto_id = v.producto_id;
