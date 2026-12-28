@@ -10,8 +10,6 @@
 -- Consulta 1. Precio mediano de cada producto en cada tienda
 -- Pregunta: ¿cuál es el precio típico de cada producto en cada tienda?
 --
--- Se guarda como VISTA porque las consultas 2 y 4 parten de este
--- resultado; así no se repiten los JOIN ni el cálculo.
 --
 -- Filtros:
 --   es_nucleo       -> solo productos con datos suficientes
@@ -497,3 +495,54 @@ HAVING COUNT(*) = 24                      -- solo meses con la canasta completa
 ORDER BY
     mes,
     costo_canasta;                        -- la más barata primero en cada mes
+
+
+
+--Consulta 5 como vw:
+
+DROP VIEW IF EXISTS vw_canasta_pacic;
+
+CREATE VIEW  vw_canasta_pacic AS
+WITH producto_mes AS (
+    -- Paso 1: precio de la opción más barata de cada producto
+    -- genérico, por tienda y mes.
+    SELECT
+        c.nombre                            AS cadena,
+        e.direccion,
+        DATE_TRUNC('month', f.fecha)::DATE  AS mes,   -- primer día del mes, sin hora
+        p.producto,                                   -- nombre genérico, no la llave
+		e.establecimiento_id,
+        MIN(f.precio)                       AS precio_minimo
+    FROM fact_precio AS f
+    JOIN dim_producto AS p
+        ON p.producto_id = f.producto_id
+    JOIN dim_establecimiento AS e
+        ON e.establecimiento_id = f.establecimiento_id
+    JOIN dim_cadena AS c
+        ON c.cadena_id = e.cadena_id
+    WHERE f.catalogo = 'Pacic'
+      AND c.en_comparacion
+    GROUP BY
+        c.nombre,
+        e.direccion,
+        DATE_TRUNC('month', f.fecha)::DATE,
+        p.producto,
+		e.establecimiento_id
+)
+
+-- Paso 2: costo de la canasta por tienda y mes.
+SELECT
+    cadena,
+	establecimiento_id,
+    direccion,
+    mes,
+    SUM(precio_minimo)  AS costo_canasta,
+    COUNT(*)            AS n_productos    -- una fila por producto genérico
+FROM producto_mes
+GROUP BY
+    cadena,
+	establecimiento_id,
+    direccion,
+    mes
+HAVING COUNT(*) = 24;                      -- solo meses con la canasta completa
+
