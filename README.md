@@ -231,7 +231,9 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Consulta 4: brecha contra el mercado por producto y por tienda (CTE)
 - [x] Consulta 5: costo de la canasta PACIC por tienda y mes (`HAVING`)
 - [x] Índice de precios por tienda con regresión de efectos fijos (Python)
-- [ ] Tablero de decisiones (Power BI)
+- [x] Power BI: modelo importado, tabla `Calendario` y medidas DAX validadas contra SQL
+- [x] Power BI: páginas Resumen y Tiendas
+- [ ] Power BI: páginas Producto y Alertas
 - [ ] Hallazgos
 
 ---
@@ -291,6 +293,22 @@ El ranking anterior dice **con qué frecuencia** gana cada tienda; esta sección
 - **Una brecha de 0.0 % no es un error:** cuando una tienda está en el centro de los precios de un producto, ella misma es el precio de mercado. Wal-mart y City Market ocupan ese lugar con frecuencia.
 - **Excluye productos sin marca**, por la decisión de alcance 6.
 
+### ¿Cambia la tienda más barata según la categoría?
+
+Sí. Con el filtro de categoría del tablero (página *Tiendas*), la brecha del producto típico de cada tienda cambia de orden según lo que se compre. Cada resultado se acompaña del número de productos en que se basa:
+
+| Categoría | Resultado | Productos comparados | Solidez |
+|---|---|---|---|
+| Derivados de leche | **Oxxo cobra +14.9 %** sobre el mercado (casi 4 veces su prima general de +4.1 %); la más barata es **Bodega Aurrera (−4.7 %)** | Oxxo: 10 | Sólido |
+| Tortillas y derivados del maíz | **Bodega Aurrera es la más barata (−7.0 %)** | 5 | Moderado |
+| Tortillas y derivados del maíz | Neto, la más barata en general, aquí queda entre las más caras (+2.2 %) | 3 | Débil: solo indicativo |
+| Arroz y cereales | Neto aparece −11.1 % por debajo del mercado | 1 | No concluyente: un solo producto |
+
+**Lectura:**
+- **"La tienda más barata" depende de qué se compre.** Para reabastecer lácteos, Bodega Aurrera es la referencia más barata, y Oxxo la más cara.
+- **La prima de conveniencia de Oxxo se concentra en lácteos:** es donde un minisúper tiene más margen para competir contra él.
+- **El tamaño de muestra decide si un resultado es hallazgo o anécdota.** El −11.1 % de Neto en arroz y cereales sale de un solo producto; por eso el tablero muestra en cuántos productos se basa cada barra.
+
 ### Índice de precios por tienda: una sola cifra, comparando el mismo producto
 
 Para resumir frecuencia y magnitud en un solo número se ajustó una regresión sobre el precio mediano de cada producto con marca en cada tienda (3,940 combinaciones):
@@ -317,7 +335,7 @@ El **efecto del producto** (efecto fijo) absorbe el nivel de precio propio de ca
 
 **Cómo interpretarlo:**
 - **City Market parece contradecir a la canasta PACIC,** donde es la más cara. No es contradicción: el índice excluye productos sin marca, y la canasta sí los incluye (jitomate, carnes, frutas y verduras a granel). Lo más probable es que City Market sea cara en frescos y a granel, no en empacados de marca.
-- **El intervalo de Neto es más ancho** porque se comparó en solo 120 productos.
+- **El intervalo de Neto es más ancho** porque se comparó en solo 120 productos. Su intervalo (−9.0 % a −4.5 %) se traslapa con los de Chedraui y Bodega Aurrera, así que **su ventaja frente a ellas no es concluyente**. Además, Neto vende muchos menos productos y nunca tiene la canasta PACIC completa: es la referencia más barata en los básicos que maneja, mientras que Chedraui y Bodega Aurrera lo son para una compra amplia.
 - **El índice es un promedio y la brecha mediana es el producto típico:** por eso los porcentajes del índice son algo mayores; el promedio incorpora los extremos (por ejemplo, los productos de conveniencia de Oxxo con más de 15 % de sobreprecio).
 
 ### ¿Cuánto cuesta la canasta PACIC en cada tienda?
@@ -356,11 +374,25 @@ Se comparó el precio mediano de noviembre contra el de octubre **dentro de cada
 | Chiles chipotles San Marcos, lata 215 g | +23.9 % | 3 / 5 |
 | Cerveza Bohemia Pilsner, 6 botellas | +22.7 % | 3 / 4 |
 
-**Lectura:** las señales más sólidas son las que combinan un alza grande con acuerdo entre tiendas. La carne de cerdo subió en las 4 tiendas que la venden (mediana +33 %) y el refresco Squirt de 2 L en 5 de 6 (+26 %). La mantequilla Gloria pasó de 20 a 30 pesos en Walmart, Bodega Aurrera y City Market el mismo mes, lo que apunta a un cambio del proveedor más que a una decisión de cada tienda.
+**Lectura:** las señales más sólidas son las que combinan un alza grande con acuerdo entre tiendas. La carne de cerdo subió en las 4 tiendas que la venden (mediana +33 %) y el refresco Squirt de 2 L en 5 de 6 (+26 %).
+
+#### La mantequilla Gloria no subió: terminó una promoción
+
+El primer lugar de la tabla cambia de lectura al ver la serie completa de 6 meses (tablero de Power BI, precio mediano mensual en cada tienda):
+
+| Tienda | Jun | Jul | Ago | Sep | **Oct** | Nov |
+|---|---|---|---|---|---|---|
+| Wal-mart | $26.00 | $30.00 | $30.00 | $30.00 | **$20.00** | $30.00 |
+| City Market | $25.80 | $29.78 | $29.80 | $29.70 | **$19.80** | $29.65 |
+| Bodega Aurrera | $24.50 | $19.00 | $19.00 | $30.00 | **$20.00** | $30.00 |
+
+Las tres tiendas bajaron la mantequilla a unos $20 **en octubre** y la regresaron a su precio habitual de unos $30 en noviembre. El "+50 %" de noviembre no es un aumento: es **el fin de una promoción de octubre**, probablemente de la marca, porque ocurrió al mismo tiempo en tres cadenas distintas.
+
+**Por qué importa:** comparar solo un mes contra el anterior convierte una oferta temporal en una aparente alza. Por eso el tablero muestra la serie de 6 meses de cada producto antes de tratar un cambio como tendencia.
 
 **Cómo interpretarlo:**
 - **Por qué cada tienda contra sí misma:** una primera versión comparaba la mediana de todas las tiendas juntas y mostraba alzas que en parte se debían a qué tiendas registraron el producto cada mes (efecto composición). Comparar cada tienda consigo misma elimina ese sesgo.
-- **Puede ser el fin de una promoción:** un alza de octubre a noviembre puede significar que en octubre había una oferta, no que el precio subió de forma permanente. La serie de 6 meses en el tablero permitirá distinguirlo.
+- **Fin de promoción contra alza real:** como muestra la mantequilla, un salto de octubre a noviembre puede ser el regreso al precio normal. Antes de leer una alza como tendencia hay que ver su serie completa.
 - **Con 2 o 3 tiendas, el consenso es débil:** la columna de tiendas que subieron indica qué tan generalizada es cada alza.
 
 ---
