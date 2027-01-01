@@ -374,7 +374,15 @@ Se comparó el precio mediano de noviembre contra el de octubre **dentro de cada
 | Chiles chipotles San Marcos, lata 215 g | +23.9 % | 3 / 5 |
 | Cerveza Bohemia Pilsner, 6 botellas | +22.7 % | 3 / 4 |
 
-**Lectura:** las señales más sólidas son las que combinan un alza grande con acuerdo entre tiendas. La carne de cerdo subió en las 4 tiendas que la venden (mediana +33 %) y el refresco Squirt de 2 L en 5 de 6 (+26 %).
+**Lectura:** que muchas tiendas coincidan no basta; también hay que ver la serie completa. De los dos productos con más acuerdo entre tiendas, solo la carne de cerdo parece un alza real. El refresco Squirt, igual que la mantequilla, es el fin de una promoción (ver abajo).
+
+#### Carne de cerdo: alza real, con el porcentaje de Chedraui inflado
+
+Subió en las 4 tiendas que la venden (mediana +33 %). En Chedraui, la única que pasó del 15 %, fue de $34.90 a $54.90 (+57.3 %). Su serie muestra que noviembre es el precio **más alto de los 6 meses**, así que no es solo el regreso a un precio anterior. Pero octubre fue un mes bajo, y medir contra ese mes exagera el porcentaje. Es producto a granel sin marca, por lo que solo se compara cada tienda contra sí misma.
+
+#### El refresco Squirt no subió: terminó una promoción
+
+En Bodega Aurrera, Wal-mart y City Market pasó de unos $25 a unos $33 (+32 %). Las tres series siguen el mismo patrón: precio estable cerca de $33, una baja temporal a unos $25 antes de noviembre y el regreso al nivel de siempre. Como en la mantequilla (siguiente sección), el cambio ocurrió a la vez en tres cadenas distintas, lo que apunta a una promoción de la marca o de la embotelladora.
 
 #### La mantequilla Gloria no subió: terminó una promoción
 
@@ -392,7 +400,7 @@ Las tres tiendas bajaron la mantequilla a unos $20 **en octubre** y la regresaro
 
 **Cómo interpretarlo:**
 - **Por qué cada tienda contra sí misma:** una primera versión comparaba la mediana de todas las tiendas juntas y mostraba alzas que en parte se debían a qué tiendas registraron el producto cada mes (efecto composición). Comparar cada tienda consigo misma elimina ese sesgo.
-- **Fin de promoción contra alza real:** como muestra la mantequilla, un salto de octubre a noviembre puede ser el regreso al precio normal. Antes de leer una alza como tendencia hay que ver su serie completa.
+- **Fin de promoción contra alza real:** como muestran la mantequilla y el refresco Squirt, un salto de octubre a noviembre puede ser el regreso al precio normal. Antes de leer una alza como tendencia hay que ver su serie completa.
 - **Con 2 o 3 tiendas, el consenso es débil:** la columna de tiendas que subieron indica qué tan generalizada es cada alza.
 
 ---
