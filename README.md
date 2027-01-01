@@ -2,7 +2,7 @@
 
 > **Caso simulado con datos públicos.** No existe un cliente real: el proyecto plantea la pregunta que se haría el dueño de un minisúper en Puebla y la responde con datos abiertos de PROFECO.
 
-**Estado:** en desarrollo (modelo de datos completo; consultas de análisis en curso; tablero en Power BI pendiente).
+**Estado:** terminado. Proceso en Python, modelo y consultas en PostgreSQL, índice de precios con regresión y tablero de 4 páginas en Power BI.
 
 ---
 
@@ -18,6 +18,28 @@ El dueño o encargado de compras de un minisúper o tienda de abarrotes en Puebl
 - **Elegir productos "gancho":** identificar artículos en los que vale la pena ser el más barato para atraer clientes.
 - **Reabastecerse de urgencia:** saber qué tienda vende más barato cuando necesita comprar al menudeo.
 - **Seguir la canasta básica:** comparar entre tiendas, mes a mes, el costo de la canasta PACIC (24 productos).
+
+---
+
+## Tablero
+
+Tablero de 4 páginas en Power BI. Versión completa en PDF: [`powerbi/radar_precios.pdf`](powerbi/radar_precios.pdf).
+
+**Resumen:** índice de precios por tienda frente a Wal-mart, costo de la canasta PACIC por mes y hallazgos clave.
+
+![Página Resumen del tablero](docs/img/resumen.png)
+
+**Tiendas:** brecha del producto típico de cada tienda contra el precio de mercado, con filtro por categoría.
+
+![Página Tiendas del tablero](docs/img/tiendas.png)
+
+**Producto:** precio de un producto en cada tienda frente al precio de mercado y su evolución mes a mes.
+
+![Página Producto del tablero](docs/img/producto.png)
+
+**Alertas:** productos que más subieron en el último mes y alzas o bajas de 15 % o más en cada tienda, con la serie completa para distinguir un alza real del fin de una promoción.
+
+![Página Alertas del tablero](docs/img/alertas.png)
 
 ---
 
@@ -146,7 +168,10 @@ radar-precios-puebla/
 │   ├── 02_poblar_modelo.sql    Normalización de staging al modelo
 │   ├── 03_consultas_analisis.sql  Consultas que responden las preguntas de negocio
 │   └── diagnosticos_calidad.sql  Revisiones de calidad de datos
-├── powerbi/                    Tablero (en desarrollo)
+├── powerbi/
+│   ├── radar_precios.pbix      Tablero de Power BI
+│   └── radar_precios.pdf       Tablero exportado a PDF
+├── docs/img/                   Capturas del tablero para este README
 ├── .env.example                Plantilla de variables de conexión
 └── README.md
 ```
@@ -216,6 +241,7 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 6. **Poblar el modelo:** ejecutar `sql/02_poblar_modelo.sql`. La consulta de verificación al final debe mostrar 89,094 precios y 843 productos en el núcleo.
 7. **Análisis:** ejecutar `sql/03_consultas_analisis.sql`.
 8. **Índice de precios por tienda:** ejecutar `notebooks/03_indice_precios.ipynb` (requiere además `statsmodels`). Guarda el resultado en la tabla `resultado_indice_tienda`.
+9. **Tablero:** abrir `powerbi/radar_precios.pbix` en Power BI Desktop. Si la base de datos está en otro servidor, cambiar la conexión en *Transformar datos → Configuración de origen de datos* y actualizar.
 
 ---
 
@@ -232,15 +258,14 @@ Revisiones automatizadas en `src/preparar_qqp.py` (con `assert`) y en `sql/diagn
 - [x] Consulta 5: costo de la canasta PACIC por tienda y mes (`HAVING`)
 - [x] Índice de precios por tienda con regresión de efectos fijos (Python)
 - [x] Power BI: modelo importado, tabla `Calendario` y medidas DAX validadas contra SQL
-- [x] Power BI: páginas Resumen y Tiendas
-- [ ] Power BI: páginas Producto y Alertas
-- [ ] Hallazgos
+- [x] Power BI: páginas Resumen, Tiendas, Producto y Alertas
+- [x] Hallazgos
+- [x] Tablero exportado a PDF y capturas
 
 ---
 
 ## Hallazgos
 
-*Resultados preliminares; la sección se completará con el resto del análisis y el tablero.*
 
 ### ¿Qué tienda es la más barata con más frecuencia?
 
@@ -309,7 +334,7 @@ Sí. Con el filtro de categoría del tablero (página *Tiendas*), la brecha del 
 - **La prima de conveniencia de Oxxo se concentra en lácteos:** es donde un minisúper tiene más margen para competir contra él.
 - **El tamaño de muestra decide si un resultado es hallazgo o anécdota.** El −11.1 % de Neto en arroz y cereales sale de un solo producto; por eso el tablero muestra en cuántos productos se basa cada barra.
 
-### Índice de precios por tienda: una sola cifra, comparando el mismo producto
+### Índice de precios por tienda: una sola cifra, comparando productos idénticos
 
 Para resumir frecuencia y magnitud en un solo número se ajustó una regresión sobre el precio mediano de cada producto con marca en cada tienda (3,940 combinaciones):
 
@@ -329,7 +354,7 @@ El **efecto del producto** (efecto fijo) absorbe el nivel de precio propio de ca
 | Oxxo (17 Sur) | **+7.2 %** | +4.6 % a +9.9 % | Sí |
 
 **Lectura:**
-- **Por el mismo producto, Oxxo cobra en promedio alrededor de 15 % más que Neto** (1.072 / 0.932), y Mega Soriana alrededor de 8 % más que Chedraui.
+- **En productos idénticos (misma marca y presentación), Oxxo cobra en promedio alrededor de 15 % más que Neto** (1.072 / 0.932), y Mega Soriana alrededor de 8 % más que Chedraui.
 - **Tres grupos claros:** las baratas (Neto, Bodega Aurrera, Chedraui, entre 4.5 % y 7 % abajo de Wal-mart), las de en medio (Wal-mart y City Market, que no se distinguen entre sí) y las caras (Farmacia Guadalajara, Mega Soriana y Oxxo).
 - **Coincide con los análisis anteriores:** el orden es prácticamente el mismo que el del ranking de frecuencia y el de la brecha contra el mercado. Que tres métodos distintos lleguen a la misma conclusión la hace sólida.
 
